@@ -1,0 +1,36 @@
+name: "Maestro 00_explore"
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "Optional bs:// app id"
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths:
+      - "android/00_explore.yaml"
+      - "subflows/**"
+      - ".github/workflows/maestro-00-explore.yml"
+      - ".github/workflows/maestro-run.yml"
+  pull_request:
+    paths:
+      - "android/00_explore.yaml"
+      - "subflows/**"
+      - ".github/workflows/maestro-00-explore.yml"
+      - ".github/workflows/maestro-run.yml"
+
+concurrency:
+  group: maestro-00-explore-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  run:
+    uses: ./.github/workflows/maestro-run.yml
+    secrets: inherit
+    with:
+      flow: "00_explore.yaml"
+      capabilities: '{}'
+      media_kind: ""
+      app_url: ${{ github.event.inputs.app_url || '' }}

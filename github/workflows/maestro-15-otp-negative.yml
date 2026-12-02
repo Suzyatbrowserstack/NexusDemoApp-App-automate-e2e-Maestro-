@@ -1,0 +1,36 @@
+name: "Maestro 15_otp_negative"
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "Optional bs:// app id"
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths:
+      - "android/15_otp_negative.yaml"
+      - "subflows/**"
+      - ".github/workflows/maestro-15-otp-negative.yml"
+      - ".github/workflows/maestro-run.yml"
+  pull_request:
+    paths:
+      - "android/15_otp_negative.yaml"
+      - "subflows/**"
+      - ".github/workflows/maestro-15-otp-negative.yml"
+      - ".github/workflows/maestro-run.yml"
+
+concurrency:
+  group: maestro-15-otp-negative-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  run:
+    uses: ./.github/workflows/maestro-run.yml
+    secrets: inherit
+    with:
+      flow: "15_otp_negative.yaml"
+      capabilities: '{}'
+      media_kind: ""
+      app_url: ${{ github.event.inputs.app_url || '' }}
