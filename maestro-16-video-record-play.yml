@@ -1,0 +1,36 @@
+name: "Maestro 16_video_record_play"
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "Optional bs:// app id"
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths:
+      - "android/16_video_record_play.yaml"
+      - "subflows/**"
+      - ".github/workflows/maestro-16-video-record-play.yml"
+      - ".github/workflows/maestro-run.yml"
+  pull_request:
+    paths:
+      - "android/16_video_record_play.yaml"
+      - "subflows/**"
+      - ".github/workflows/maestro-16-video-record-play.yml"
+      - ".github/workflows/maestro-run.yml"
+
+concurrency:
+  group: maestro-16-video-record-play-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  run:
+    uses: ./.github/workflows/maestro-run.yml
+    secrets: inherit
+    with:
+      flow: "16_video_record_play.yaml"
+      capabilities: '{"enableCameraImageInjection": true}'
+      media_kind: ""
+      app_url: ${{ github.event.inputs.app_url || '' }}

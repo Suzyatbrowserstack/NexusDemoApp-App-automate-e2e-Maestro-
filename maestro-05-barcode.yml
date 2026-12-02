@@ -1,0 +1,36 @@
+name: "Maestro 05_barcode"
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "Optional bs:// app id"
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths:
+      - "android/05_barcode.yaml"
+      - "subflows/**"
+      - ".github/workflows/maestro-05-barcode.yml"
+      - ".github/workflows/maestro-run.yml"
+  pull_request:
+    paths:
+      - "android/05_barcode.yaml"
+      - "subflows/**"
+      - ".github/workflows/maestro-05-barcode.yml"
+      - ".github/workflows/maestro-run.yml"
+
+concurrency:
+  group: maestro-05-barcode-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  run:
+    uses: ./.github/workflows/maestro-run.yml
+    secrets: inherit
+    with:
+      flow: "05_barcode.yaml"
+      capabilities: '{"enableCameraImageInjection": true}'
+      media_kind: "qr"
+      app_url: ${{ github.event.inputs.app_url || '' }}

@@ -1,0 +1,36 @@
+name: "Maestro 01_hub_tiles"
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "Optional bs:// app id"
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths:
+      - "android/01_hub_tiles.yaml"
+      - "subflows/**"
+      - ".github/workflows/maestro-01-hub-tiles.yml"
+      - ".github/workflows/maestro-run.yml"
+  pull_request:
+    paths:
+      - "android/01_hub_tiles.yaml"
+      - "subflows/**"
+      - ".github/workflows/maestro-01-hub-tiles.yml"
+      - ".github/workflows/maestro-run.yml"
+
+concurrency:
+  group: maestro-01-hub-tiles-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  run:
+    uses: ./.github/workflows/maestro-run.yml
+    secrets: inherit
+    with:
+      flow: "01_hub_tiles.yaml"
+      capabilities: '{}'
+      media_kind: ""
+      app_url: ${{ github.event.inputs.app_url || '' }}

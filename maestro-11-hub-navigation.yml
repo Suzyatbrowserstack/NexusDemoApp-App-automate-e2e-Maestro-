@@ -1,0 +1,36 @@
+name: "Maestro 11_hub_navigation"
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "Optional bs:// app id"
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths:
+      - "android/11_hub_navigation.yaml"
+      - "subflows/**"
+      - ".github/workflows/maestro-11-hub-navigation.yml"
+      - ".github/workflows/maestro-run.yml"
+  pull_request:
+    paths:
+      - "android/11_hub_navigation.yaml"
+      - "subflows/**"
+      - ".github/workflows/maestro-11-hub-navigation.yml"
+      - ".github/workflows/maestro-run.yml"
+
+concurrency:
+  group: maestro-11-hub-navigation-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  run:
+    uses: ./.github/workflows/maestro-run.yml
+    secrets: inherit
+    with:
+      flow: "11_hub_navigation.yaml"
+      capabilities: '{}'
+      media_kind: ""
+      app_url: ${{ github.event.inputs.app_url || '' }}

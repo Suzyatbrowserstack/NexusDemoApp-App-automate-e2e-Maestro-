@@ -1,0 +1,36 @@
+name: "Maestro 07_network_offline"
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "Optional bs:// app id"
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths:
+      - "android/07_network_offline.yaml"
+      - "subflows/**"
+      - ".github/workflows/maestro-07-network-offline.yml"
+      - ".github/workflows/maestro-run.yml"
+  pull_request:
+    paths:
+      - "android/07_network_offline.yaml"
+      - "subflows/**"
+      - ".github/workflows/maestro-07-network-offline.yml"
+      - ".github/workflows/maestro-run.yml"
+
+concurrency:
+  group: maestro-07-network-offline-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  run:
+    uses: ./.github/workflows/maestro-run.yml
+    secrets: inherit
+    with:
+      flow: "07_network_offline.yaml"
+      capabilities: '{}'
+      media_kind: ""
+      app_url: ${{ github.event.inputs.app_url || '' }}

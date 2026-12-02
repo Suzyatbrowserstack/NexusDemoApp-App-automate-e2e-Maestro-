@@ -1,0 +1,36 @@
+name: "Maestro 13_barcode_decode"
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "Optional bs:// app id"
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths:
+      - "android/13_barcode_decode.yaml"
+      - "subflows/**"
+      - ".github/workflows/maestro-13-barcode-decode.yml"
+      - ".github/workflows/maestro-run.yml"
+  pull_request:
+    paths:
+      - "android/13_barcode_decode.yaml"
+      - "subflows/**"
+      - ".github/workflows/maestro-13-barcode-decode.yml"
+      - ".github/workflows/maestro-run.yml"
+
+concurrency:
+  group: maestro-13-barcode-decode-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  run:
+    uses: ./.github/workflows/maestro-run.yml
+    secrets: inherit
+    with:
+      flow: "13_barcode_decode.yaml"
+      capabilities: '{"enableCameraImageInjection": true}'
+      media_kind: "qr"
+      app_url: ${{ github.event.inputs.app_url || '' }}
