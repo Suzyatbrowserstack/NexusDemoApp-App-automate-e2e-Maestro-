@@ -1,0 +1,36 @@
+name: "Maestro 04_file_upload_download"
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "Optional bs:// app id"
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths:
+      - "android/04_file_upload_download.yaml"
+      - "subflows/**"
+      - ".github/workflows/maestro-04-file-upload-download.yml"
+      - ".github/workflows/maestro-run.yml"
+  pull_request:
+    paths:
+      - "android/04_file_upload_download.yaml"
+      - "subflows/**"
+      - ".github/workflows/maestro-04-file-upload-download.yml"
+      - ".github/workflows/maestro-run.yml"
+
+concurrency:
+  group: maestro-04-file-upload-download-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  run:
+    uses: ./.github/workflows/maestro-run.yml
+    secrets: inherit
+    with:
+      flow: "04_file_upload_download.yaml"
+      capabilities: '{}'
+      media_kind: ""
+      app_url: ${{ github.event.inputs.app_url || '' }}

@@ -1,0 +1,145 @@
+name: Maestro run (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      flow:
+        description: "Flow file name inside android/, e.g. 01_hub_tiles.yaml"
+        required: true
+        type: string
+      capabilities:
+        description: "JSON object of extra build capabilities"
+        required: false
+        type: string
+        default: "{}"
+      media_kind:
+        description: "'image', 'qr' or empty. Selects the media id variable for camera injection."
+        required: false
+        type: string
+        default: ""
+      app_url:
+        description: "Optional bs:// app id"
+        required: false
+        type: string
+        default: ""
+
+env:
+  APP_PATH: app/NexusDemo-videofix.apk
+  DEVICE: "Samsung Galaxy S23-13.0"
+  PROJECT_NAME: "NexusDemo A11y"
+  WCAG_VERSION: "wcag22aa"
+  API: https://api-cloud.browserstack.com/app-automate/maestro/v2
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    environment: GA
+    timeout-minutes: 45
+    env:
+      BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+      BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+      APP_URL: ${{ inputs.app_url || secrets.APP_URL || vars.BROWSERSTACK_APP_URL }}
+      IMAGE_MEDIA_ID: ${{ vars.BROWSERSTACK_IMAGE_MEDIA_ID }}
+      QR_MEDIA_ID: ${{ vars.BROWSERSTACK_QR_MEDIA_ID }}
+      FLOW: ${{ inputs.flow }}
+      CAPS: ${{ inputs.capabilities }}
+      MEDIA_KIND: ${{ inputs.media_kind }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Check credentials
+        run: |
+          test -n "$BROWSERSTACK_USERNAME" || { echo "::error::BROWSERSTACK_USERNAME is empty (environment GA?)"; exit 1; }
+          test -n "$BROWSERSTACK_ACCESS_KEY" || { echo "::error::BROWSERSTACK_ACCESS_KEY is empty (environment GA?)"; exit 1; }
+          test -f "android/$FLOW" || { echo "::error::android/$FLOW not found"; exit 1; }
+
+      - name: Upload app (only if APP_URL is not provided)
+        id: app
+        run: |
+          if [ -n "$APP_URL" ]; then
+            echo "app_url=$APP_URL" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          test -f "$APP_PATH" || { echo "::error::No APP_URL and no APK at $APP_PATH"; exit 1; }
+          res=$(curl -sf -u "$BROWSERSTACK_USERNAME:$BROWSERSTACK_ACCESS_KEY" \
+            -X POST "$API/app" -F "file=@$APP_PATH")
+          echo "app_url=$(echo "$res" | python3 -c 'import sys,json;print(json.load(sys.stdin)["app_url"])')" >> "$GITHUB_OUTPUT"
+
+      - name: Zip and upload suite (this flow only)
+        id: suite
+        run: |
+          rm -rf suite && mkdir -p suite/flows/android
+          cp "android/$FLOW" suite/flows/android/
+          cp -R subflows config.yaml suite/flows/
+          (cd suite && zip -qr flows.zip flows)
+          res=$(curl -sf -u "$BROWSERSTACK_USERNAME:$BROWSERSTACK_ACCESS_KEY" \
+            -X POST "$API/test-suite" -F "file=@suite/flows.zip")
+          echo "suite_url=$(echo "$res" | python3 -c 'import sys,json;print(json.load(sys.stdin)["test_suite_url"])')" >> "$GITHUB_OUTPUT"
+
+      - name: Run build and wait
+        env:
+          APP: ${{ steps.app.outputs.app_url }}
+          SUITE: ${{ steps.suite.outputs.suite_url }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, time, base64, urllib.request
+
+          e = os.environ
+          auth = "Basic " + base64.b64encode(f'{e["BROWSERSTACK_USERNAME"]}:{e["BROWSERSTACK_ACCESS_KEY"]}'.encode()).decode()
+
+          def call(method, url, body=None):
+              req = urllib.request.Request(url, method=method,
+                  data=json.dumps(body).encode() if body else None,
+                  headers={"Authorization": auth, "Content-Type": "application/json"})
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  return json.load(r)
+
+          flow = e["FLOW"]
+          caps = json.loads(e.get("CAPS") or "{}")
+          kind = e.get("MEDIA_KIND", "")
+          if kind:
+              media = e.get("IMAGE_MEDIA_ID" if kind == "image" else "QR_MEDIA_ID", "")
+              if media:
+                  caps["cameraInjectionMedia"] = "media://" + media
+              else:
+                  print(f"::warning::No {kind} media id variable set; running without cameraInjectionMedia")
+
+          body = {
+              "app": e["APP"],
+              "testSuite": e["SUITE"],
+              "project": f'{e["PROJECT_NAME"]} - {flow.removesuffix(".yaml")}',
+              "devices": [e["DEVICE"]],
+              "networkLogs": True,
+              # Must be false, otherwise accessibility reports are not generated
+              "testObservability": False,
+              "accessibility": True,
+              "accessibilityOptions": {
+                  "wcagVersion": e["WCAG_VERSION"],
+                  "includeIssueType": {"bestPractice": True, "needsReview": False},
+              },
+              **caps,
+              "execute": [f"android/{flow}"],
+          }
+          bid = call("POST", f'{e["API"]}/android/build', body)["build_id"]
+          print(f"started build {bid}")
+
+          deadline, b = time.time() + 40 * 60, {}
+          while time.time() < deadline:
+              time.sleep(30)
+              b = call("GET", f'{e["API"]}/builds/{bid}')
+              if b.get("status") not in ("running", "queued"):
+                  break
+          status = b.get("status", "timed out")
+          print(f"{flow}: {status} (build {bid})")
+          for dev in b.get("devices", []):
+              for s in dev.get("sessions", []):
+                  for g in (s.get("testcases") or {}).get("data", []):
+                      for t in g.get("testcases", []):
+                          print(f'   {str(t.get("status")):7} {t.get("name")}')
+
+          with open(e["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(f"## {flow}\n\n| Status | Build |\n|---|---|\n| {status} | `{bid}` |\n")
+          sys.exit(0 if status == "passed" else 1)
+          PY

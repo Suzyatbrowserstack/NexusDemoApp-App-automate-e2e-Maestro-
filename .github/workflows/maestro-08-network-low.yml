@@ -1,0 +1,36 @@
+name: "Maestro 08_network_low"
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "Optional bs:// app id"
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths:
+      - "android/08_network_low.yaml"
+      - "subflows/**"
+      - ".github/workflows/maestro-08-network-low.yml"
+      - ".github/workflows/maestro-run.yml"
+  pull_request:
+    paths:
+      - "android/08_network_low.yaml"
+      - "subflows/**"
+      - ".github/workflows/maestro-08-network-low.yml"
+      - ".github/workflows/maestro-run.yml"
+
+concurrency:
+  group: maestro-08-network-low-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  run:
+    uses: ./.github/workflows/maestro-run.yml
+    secrets: inherit
+    with:
+      flow: "08_network_low.yaml"
+      capabilities: '{"networkProfile": "2g-gprs-lossy"}'
+      media_kind: ""
+      app_url: ${{ github.event.inputs.app_url || '' }}
